@@ -3,17 +3,20 @@ import { colors, space } from '../theme';
 import type { Title } from '../tmdb';
 import { TitleCard } from '../components/TitleCard';
 import { Button } from '../components/ui';
+import type { RatingSource } from '../ratings';
 
 export function WatchlistScreen({
   list,
   region,
   providerIds,
+  sources,
   onRemove,
   onWatched,
 }: {
   list: Title[];
   region: string;
   providerIds: number[];
+  sources: RatingSource[];
   onRemove: (t: Title) => void;
   onWatched: (t: Title) => void;
 }) {
@@ -32,6 +35,7 @@ export function WatchlistScreen({
             title={t}
             region={region}
             myProviders={providerIds}
+            sources={sources}
             actions={
               <>
                 <Button label="Watched it" kind="primary" onPress={() => onWatched(t)} style={{ flex: 1 }} />

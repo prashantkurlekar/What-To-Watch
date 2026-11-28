@@ -3,11 +3,19 @@ import { LENGTHS, MOODS } from '../data';
 import { colors, space } from '../theme';
 import type { MediaType, Provider } from '../tmdb';
 import { Button, Chip, ProviderLogo, Section, styles } from '../components/ui';
+import { formatScore, RatingSource, SOURCE_LABEL, THRESHOLDS } from '../ratings';
+
+export type Quality = 'any' | 'good' | 'great';
 
 export interface Pick {
   type: MediaType;
   moodId: string;
   lengthId: string;
+  quality: Quality;
+}
+
+function bar(sources: RatingSource[], level: 'good' | 'great') {
+  return sources.map((src) => `${SOURCE_LABEL[src]} ${formatScore(src, THRESHOLDS[level][src]).replace('.0', '')}+`).join(' and ');
 }
 
 export function PickerScreen({
@@ -16,6 +24,7 @@ export function PickerScreen({
   countryName,
   myProviders,
   includeFree,
+  sources,
   onEditServices,
   onFind,
 }: {
@@ -24,6 +33,7 @@ export function PickerScreen({
   countryName: string;
   myProviders: Provider[];
   includeFree: boolean;
+  sources: RatingSource[];
   onEditServices: () => void;
   onFind: () => void;
 }) {
@@ -66,6 +76,21 @@ export function PickerScreen({
               onPress={() => setPick({ ...pick, lengthId: l.id })}
             />
           ))}
+        </View>
+      </Section>
+
+      <Section
+        title="How well rated?"
+        hint={
+          pick.quality === 'any'
+            ? `Using ${sources.map((x) => SOURCE_LABEL[x]).join(' and ')} ratings. Change this in Settings.`
+            : bar(sources, pick.quality)
+        }
+      >
+        <View style={styles.wrap}>
+          <Chip label="Any" selected={pick.quality === 'any'} onPress={() => setPick({ ...pick, quality: 'any' })} />
+          <Chip label="👍  Good" selected={pick.quality === 'good'} onPress={() => setPick({ ...pick, quality: 'good' })} />
+          <Chip label="🏆  Great" selected={pick.quality === 'great'} onPress={() => setPick({ ...pick, quality: 'great' })} />
         </View>
       </Section>
 

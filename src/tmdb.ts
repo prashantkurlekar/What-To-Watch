@@ -99,6 +99,7 @@ export interface DiscoverQuery {
   includeFree: boolean;
   genres: number[]; // matched with OR
   maxRuntime?: number;
+  minTmdb?: number;
   page: number;
 }
 
@@ -109,6 +110,7 @@ export async function discover(q: DiscoverQuery): Promise<{ titles: Title[]; tot
     with_genres: q.genres.length ? q.genres.join('|') : undefined,
     'with_runtime.lte': q.maxRuntime,
     'vote_count.gte': q.type === 'movie' ? 150 : 60,
+    'vote_average.gte': q.minTmdb,
     sort_by: 'popularity.desc',
     include_adult: 'false',
     page: q.page,
@@ -148,4 +150,9 @@ export async function whereToWatch(type: MediaType, id: number, region: string):
     free: [...(r.free ?? []), ...(r.ads ?? [])],
     rent: r.rent ?? [],
   };
+}
+
+export async function imdbId(type: MediaType, id: number): Promise<string | null> {
+  const data = await get<{ imdb_id?: string | null }>(`/${type}/${id}/external_ids`);
+  return data.imdb_id || null;
 }

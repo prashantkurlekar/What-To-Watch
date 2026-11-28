@@ -7,6 +7,7 @@ import { titleKey } from '../storage';
 import { TitleCard } from '../components/TitleCard';
 import { Button } from '../components/ui';
 import type { Pick } from './PickerScreen';
+import { getScores, passes, RatingSource, THRESHOLDS } from '../ratings';
 
 const SHOW = 4;
 
@@ -24,6 +25,7 @@ export function ResultsScreen({
   region,
   providerIds,
   includeFree,
+  sources,
   hidden,
   watchlist,
   onHide,
@@ -34,6 +36,7 @@ export function ResultsScreen({
   region: string;
   providerIds: number[];
   includeFree: boolean;
+  sources: RatingSource[];
   hidden: Set<string>;
   watchlist: Set<string>;
   onHide: (t: Title) => void;
@@ -59,6 +62,7 @@ export function ResultsScreen({
         includeFree,
         genres: pick.type === 'movie' ? mood.movie : mood.tv,
         maxRuntime: length.max?.(pick.type),
+        minTmdb: pick.quality !== 'any' && sources.includes('tmdb') ? THRESHOLDS[pick.quality].tmdb : undefined,
         page,
       });
       if (pages.current.total === 1 && totalPages > 1) {
@@ -68,19 +72,42 @@ export function ResultsScreen({
       const fresh = titles.filter((t) => !hidden.has(titleKey(t)) && !used.current.has(titleKey(t)));
       queue.current.push(...shuffle(fresh));
     },
-    [pick.type, region, providerIds, includeFree, mood, length, hidden],
+    [pick.type, pick.quality, region, providerIds, includeFree, sources, mood, length, hidden],
   );
+
+  // IMDb and Rotten Tomatoes can only be checked one title at a time, so filter as we go.
+  const needsLookup = pick.quality !== 'any' && sources.some((x) => x !== 'tmdb');
 
   const take = useCallback(
     async (n: number): Promise<Title[]> => {
-      while (queue.current.length < n && pages.current.next.length) {
-        await fetchPage(pages.current.next.shift()!);
+      const out: Title[] = [];
+      let checked = 0;
+      while (out.length < n) {
+        if (!queue.current.length) {
+          if (!pages.current.next.length) break;
+          await fetchPage(pages.current.next.shift()!);
+          continue;
+        }
+        if (!needsLookup) {
+          out.push(...queue.current.splice(0, n - out.length));
+          continue;
+        }
+        // Stop after checking a reasonable number so we don't burn the free OMDb quota.
+        if (checked >= 60) break;
+        const batch = queue.current.splice(0, Math.max(n - out.length, 4));
+        checked += batch.length;
+        const scores = await Promise.all(batch.map(getScores));
+        batch.forEach((t, i) => {
+          if (passes(scores[i], sources, pick.quality as 'good' | 'great')) out.push(t);
+          else used.current.add(titleKey(t));
+        });
       }
-      const out = queue.current.splice(0, n);
-      out.forEach((t) => used.current.add(titleKey(t)));
-      return out;
+      const result = out.slice(0, n);
+      queue.current.unshift(...out.slice(n));
+      result.forEach((t) => used.current.add(titleKey(t)));
+      return result;
     },
-    [fetchPage],
+    [fetchPage, needsLookup, sources, pick.quality],
   );
 
   useEffect(() => {
@@ -120,7 +147,7 @@ export function ResultsScreen({
     setLoading(false);
   };
 
-  const summary = [mood.id === 'any' ? null : mood.label, pick.type === 'movie' ? 'movies' : 'TV series', length.id === 'any' ? null : length.label(pick.type).toLowerCase()]
+  const summary = [pick.quality === 'any' ? null : pick.quality === 'good' ? 'well rated' : 'highly rated', mood.id === 'any' ? null : mood.label.toLowerCase(), pick.type === 'movie' ? 'movies' : 'TV series', length.id === 'any' ? null : length.label(pick.type).toLowerCase()]
     .filter(Boolean)
     .join(', ');
 
@@ -137,7 +164,7 @@ export function ResultsScreen({
       ) : shown.length === 0 ? (
         <View style={{ gap: space(3) }}>
           <Text style={{ color: colors.text, fontSize: 16 }}>We ran out of ideas for these picks.</Text>
-          <Text style={{ color: colors.muted }}>Try another mood or length, or add more services.</Text>
+          <Text style={{ color: colors.muted }}>Try another mood or length, lower the rating bar, or add more services.</Text>
           <Button label="Change my picks" onPress={onBack} />
         </View>
       ) : (
@@ -150,6 +177,7 @@ export function ResultsScreen({
                 title={t}
                 region={region}
                 myProviders={providerIds}
+                sources={sources}
                 actions={
                   <>
                     <Button label="Not this" kind="secondary" onPress={() => replace(t)} style={{ flex: 1 }} />

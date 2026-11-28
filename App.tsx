@@ -17,6 +17,7 @@ import {
   titleKey,
 } from './src/storage';
 import { Pick, PickerScreen } from './src/screens/PickerScreen';
+import { hasOmdb, RatingSource } from './src/ratings';
 import { ResultsScreen } from './src/screens/ResultsScreen';
 import { WatchlistScreen } from './src/screens/WatchlistScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
@@ -33,11 +34,14 @@ export default function App() {
   const [hidden, setHiddenState] = useState<string[]>([]);
   const [countries, setCountries] = useState<Country[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
-  const [pick, setPick] = useState<Pick>({ type: 'movie', moodId: 'any', lengthId: 'any' });
+  const [pick, setPick] = useState<Pick>({ type: 'movie', moodId: 'any', lengthId: 'any', quality: 'any' });
   const [searchId, setSearchId] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const region = prefs.country ?? deviceCountry;
+  // Without an OMDb key only TMDB ratings are available.
+  const usable = prefs.ratingSources.filter((x) => x === 'tmdb' || hasOmdb());
+  const sources: RatingSource[] = usable.length ? usable : ['tmdb'];
 
   useEffect(() => {
     Promise.all([loadPrefs(), loadWatchlist(), loadHidden()]).then(([p, w, h]) => {
@@ -106,6 +110,7 @@ export default function App() {
         region={region}
         providerIds={prefs.providerIds}
         includeFree={prefs.includeFree}
+        sources={sources}
         hidden={hiddenSet}
         watchlist={savedSet}
         onHide={hide}
@@ -119,6 +124,7 @@ export default function App() {
         list={watchlist}
         region={region}
         providerIds={prefs.providerIds}
+        sources={sources}
         onRemove={toggleSave}
         onWatched={(t) => {
           hide(t);
@@ -145,6 +151,11 @@ export default function App() {
         onIncludeFree={(v) => setPrefs({ ...prefs, includeFree: v })}
         hiddenCount={hidden.length}
         onClearHidden={() => setHidden([])}
+        sources={sources}
+        onToggleSource={(src) => {
+          const next = sources.includes(src) ? sources.filter((x) => x !== src) : [...sources, src];
+          setPrefs({ ...prefs, ratingSources: next.length ? next : sources });
+        }}
       />
     );
   } else {
@@ -155,6 +166,7 @@ export default function App() {
         countryName={countryName}
         myProviders={myProviders}
         includeFree={prefs.includeFree}
+        sources={sources}
         onEditServices={() => setTab('settings')}
         onFind={() => {
           setSearchId((n) => n + 1);

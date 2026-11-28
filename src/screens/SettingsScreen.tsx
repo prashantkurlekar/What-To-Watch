@@ -3,6 +3,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, Vi
 import { colors, radius, space } from '../theme';
 import type { Country, Provider } from '../tmdb';
 import { Chip, ProviderLogo, Section, styles as ui } from '../components/ui';
+import { hasOmdb, RatingSource, SOURCE_LABEL } from '../ratings';
 
 export function SettingsScreen({
   countries,
@@ -16,6 +17,8 @@ export function SettingsScreen({
   onIncludeFree,
   onClearHidden,
   hiddenCount,
+  sources,
+  onToggleSource,
 }: {
   countries: Country[];
   country: string;
@@ -28,6 +31,8 @@ export function SettingsScreen({
   onIncludeFree: (v: boolean) => void;
   onClearHidden: () => void;
   hiddenCount: number;
+  sources: RatingSource[];
+  onToggleSource: (s: RatingSource) => void;
 }) {
   const [q, setQ] = useState('');
   const [countryOpen, setCountryOpen] = useState(false);
@@ -81,6 +86,29 @@ export function SettingsScreen({
         ) : null}
       </Section>
 
+      <Section
+        title="Ratings"
+        hint={
+          hasOmdb()
+            ? 'Pick one or more. They show on every suggestion, and “Good” or “Great” must pass all of them.'
+            : 'IMDb and Rotten Tomatoes need a free OMDb key (see the README). Until then, TMDB ratings are used.'
+        }
+      >
+        <View style={ui.wrap}>
+          {(['imdb', 'rt', 'tmdb'] as RatingSource[]).map((src) => {
+            const disabled = src !== 'tmdb' && !hasOmdb();
+            return (
+              <Chip
+                key={src}
+                label={`${src === 'rt' ? '🍅 ' : ''}${SOURCE_LABEL[src]}${disabled ? ' (needs key)' : ''}`}
+                selected={sources.includes(src)}
+                onPress={disabled ? undefined : () => onToggleSource(src)}
+              />
+            );
+          })}
+        </View>
+      </Section>
+
       <Section title="Free services" hint="Include titles you can watch for free, with or without ads.">
         <View style={s.row}>
           <Text style={s.rowText}>Include free services</Text>
@@ -125,6 +153,10 @@ export function SettingsScreen({
           . Streaming availability by{' '}
           <Text style={{ color: colors.accent }} onPress={() => Linking.openURL('https://www.justwatch.com')}>
             JustWatch
+          </Text>
+          . IMDb and Rotten Tomatoes scores via{' '}
+          <Text style={{ color: colors.accent }} onPress={() => Linking.openURL('https://www.omdbapi.com')}>
+            OMDb
           </Text>
           . This product uses the TMDB API but is not endorsed or certified by TMDB.
         </Text>

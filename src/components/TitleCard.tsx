@@ -3,6 +3,29 @@ import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { colors, radius, space } from '../theme';
 import { imageUrl, Provider, Title, WhereToWatch, whereToWatch } from '../tmdb';
 import { ProviderLogo } from './ui';
+import { formatScore, getScores, RatingSource, Scores } from '../ratings';
+
+const SCORE_STYLE: Record<RatingSource, { label: string; bg: string; fg: string }> = {
+  tmdb: { label: 'TMDB', bg: '#0D253F', fg: '#90CEA1' },
+  imdb: { label: 'IMDb', bg: '#F5C518', fg: '#000000' },
+  rt: { label: '🍅', bg: '#3A1410', fg: '#FF8A7A' },
+};
+
+function ScoreRow({ scores, sources }: { scores: Scores | null; sources: RatingSource[] }) {
+  if (!scores) return <Text style={s.meta}>Loading ratings…</Text>;
+  const shown = sources.filter((src) => scores[src] != null);
+  if (!shown.length) return <Text style={s.meta}>No ratings yet</Text>;
+  return (
+    <View style={s.scores}>
+      {shown.map((src) => (
+        <View key={src} style={[s.score, { backgroundColor: SCORE_STYLE[src].bg }]} accessibilityLabel={`${src} rating ${formatScore(src, scores[src]!)}`}>
+          <Text style={[s.scoreLabel, { color: SCORE_STYLE[src].fg }]}>{SCORE_STYLE[src].label}</Text>
+          <Text style={[s.scoreValue, { color: SCORE_STYLE[src].fg }]}>{formatScore(src, scores[src]!)}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 function ProviderRow({ label, list, highlight }: { label: string; list: Provider[]; highlight?: Set<number> }) {
   if (!list.length) return null;
@@ -25,16 +48,28 @@ export function TitleCard({
   title,
   region,
   myProviders,
+  sources,
   actions,
 }: {
   title: Title;
   region: string;
   myProviders: number[];
+  sources: RatingSource[];
   actions: React.ReactNode;
 }) {
+  const [scores, setScores] = useState<Scores | null>(null);
   const [where, setWhere] = useState<WhereToWatch | null>(null);
   const [expanded, setExpanded] = useState(false);
   const mine = new Set(myProviders);
+
+  useEffect(() => {
+    let live = true;
+    setScores(null);
+    getScores(title).then((sc) => live && setScores(sc));
+    return () => {
+      live = false;
+    };
+  }, [title]);
 
   useEffect(() => {
     let live = true;
@@ -61,7 +96,7 @@ export function TitleCard({
           <Text style={s.meta}>
             {[title.year, title.mediaType === 'movie' ? 'Movie' : 'TV series'].filter(Boolean).join(' · ')}
           </Text>
-          <Text style={s.rating}>★ {title.rating.toFixed(1)} <Text style={s.meta}>({title.votes.toLocaleString()} votes)</Text></Text>
+          <ScoreRow scores={scores} sources={sources} />
           {onMine.length ? <Text style={s.badge}>On your {onMine.map((p) => p.provider_name).join(', ')}</Text> : null}
           {!onMine.length && where?.free.length ? <Text style={[s.badge, { color: colors.good }]}>Free to watch</Text> : null}
           <Pressable onPress={() => setExpanded((e) => !e)}>
@@ -110,7 +145,10 @@ const s = StyleSheet.create({
   info: { flex: 1, gap: space(1) },
   name: { color: colors.text, fontSize: 19, fontWeight: '700' },
   meta: { color: colors.muted, fontSize: 13 },
-  rating: { color: colors.accent, fontSize: 14, fontWeight: '600' },
+  scores: { flexDirection: 'row', gap: space(1.5), flexWrap: 'wrap', marginVertical: space(0.5) },
+  score: { flexDirection: 'row', alignItems: 'center', gap: space(1), borderRadius: 6, paddingHorizontal: space(1.5), paddingVertical: 2 },
+  scoreLabel: { fontSize: 11, fontWeight: '800' },
+  scoreValue: { fontSize: 13, fontWeight: '700' },
   badge: { color: colors.accent, fontSize: 13, fontWeight: '600' },
   overview: { color: colors.text, opacity: 0.85, fontSize: 14, lineHeight: 20, marginTop: space(1) },
   where: { marginTop: space(4), gap: space(2) },

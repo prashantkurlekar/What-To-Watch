@@ -1,14 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Title } from './tmdb';
+import type { RatingSource } from './ratings';
 
 // Everything is stored on this device only. No accounts.
 export interface Prefs {
   country: string | null; // null = follow the device
   providerIds: number[];
   includeFree: boolean;
+  ratingSources: RatingSource[];
 }
 
-export const DEFAULT_PREFS: Prefs = { country: null, providerIds: [], includeFree: true };
+export const DEFAULT_PREFS: Prefs = { country: null, providerIds: [], includeFree: true, ratingSources: ['imdb', 'rt'] };
 
 const PREFS = 'wtw.prefs.v1';
 const WATCHLIST = 'wtw.watchlist.v1';
